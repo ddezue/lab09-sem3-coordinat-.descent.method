@@ -3,14 +3,14 @@ namespace Descent;
 internal record struct Point2(decimal X, decimal Y);
 internal record struct Step(int Cycle, Point2 Position, decimal Value, decimal Residual);
 
-internal record Quadratic(decimal A, decimal B, decimal C, decimal D, decimal E, decimal F)
+internal record Quadratic(decimal A, decimal B, decimal C, decimal D, decimal E)
 {
     public decimal Determinant => 4*A*B - C*C;
     public bool IsConvex => A > 0 && Determinant > 0;
     public Point2 Minimum => new((C*E-2*B*D)/Determinant, (C*D-2*A*E)/Determinant);
 
     public decimal Value(Point2 p) =>
-        p.X*(A*p.X+C*p.Y+D) + p.Y*(B*p.Y+E) + F;
+        p.X*(A*p.X+C*p.Y+D) + p.Y*(B*p.Y+E);
 
     public List<Step> Solve(Point2 start, decimal tolerance, int limit)
     {

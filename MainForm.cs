@@ -13,8 +13,8 @@ internal sealed class MainForm : Form
     }
 
     private static readonly Color Ink = Color.FromArgb(32,44,60);
-    private readonly string[] names = ["a · x²","b · y²","c · xy","d · x","e · y","f","x₀","y₀","Точность ε","Лимит циклов"];
-    private readonly TextBox[] fields = new TextBox[10];
+    private readonly string[] names = ["a · x²","b · y²","c · xy","d · x","e · y","x₀","y₀","Точность ε"];
+    private readonly TextBox[] fields = new TextBox[8];
     private readonly Label result = CreateLabel("",Ink,true,11);
     private readonly Label status = CreateLabel("",Color.DimGray);
     private readonly DataGridView grid = CreateGrid();
@@ -31,20 +31,17 @@ internal sealed class MainForm : Form
         MinimumSize = new Size(990,710);
         ClientSize = new Size(1160,738);
         StartPosition = FormStartPosition.CenterScreen;
-        var menu = new MenuStrip();
-        menu.Items.Add("Рассчитать",null,(_,_)=>Calculate());
-        menu.Items.Add("Пример",null,(_,_)=>Sample());
-        menu.Items.Add("Очистить",null,(_,_)=>Array.ForEach(fields,t=>t.Clear()));
-        MainMenuStrip = menu;
         var root = new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(15), ColumnCount=2, RowCount=1 };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,410));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        var left = Stack(420,0);
+        var left = Stack(400,220);
+        left.RowCount=3;
+        left.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var right = Stack(0,215);
         root.Controls.Add(left,0,0);
         root.Controls.Add(right,1,0);
         Controls.Add(root);
-        Controls.Add(menu);
+
 
         var input = new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=6,RowCount=9 };
         for(int i=0;i<6;i++) input.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,1));
@@ -54,18 +51,18 @@ internal sealed class MainForm : Form
             input.Controls.Add(control,col,row);
             input.SetColumnSpan(control,span);
         }
-        Add(CreateLabel("F(x, y) = ax² + by² + cxy + dx + ey + f",Ink,true,12),0,0,6);
+        Add(CreateLabel("F(x, y) = ax² + by² + cxy + dx + ey",Ink,true,12),0,0,6);
         Add(CreateLabel("Коэффициенты функции",Ink,true),0,1,6);
-        Add(CreateLabel("Начальная точка",Ink,true),0,5,6);
+        Add(CreateLabel("Начальная точка и точность",Ink,true),0,5,6);
         for(int i=0;i<fields.Length;i++)
         {
-            int row = i<6 ? 2+i/2 : 6+(i-6)/2;
-            int col = i%2*3;
-            int width = i<8 ? 1 : 2;
+            int row = i<5 ? 2+i/2 : 6+(i-5)/2;
+            int col = (i<5 ? i : i-5)%2*3;
+            int width = i==7 ? 2 : 1;
             Add(CreateLabel(names[i],Ink),col,row,width);
             var box = fields[i] = new TextBox { Anchor=AnchorStyles.Left|AnchorStyles.Right, AccessibleName=names[i] };
             box.TextChanged += (_,_)=>ResetResults();
-            Add(box,col+width,row,3-width);
+            Add(box,col+width,row,(i==7 ? 6 : 3)-width);
         }
         var run = CreateButton("Рассчитать",(_,_)=>Calculate());
         AcceptButton = run;
@@ -73,7 +70,7 @@ internal sealed class MainForm : Form
         Add(CreateButton("Пример",(_,_)=>Sample()),2,8,2);
         Add(CreateButton("Очистить",(_,_)=>Array.ForEach(fields,t=>t.Clear())),4,8,2);
         Group(left,0,"Исходные данные",input);
-        var output = Stack(0,72);
+        var output = Stack(0,68);
         output.Controls.Add(result,0,0);
         output.Controls.Add(status,0,1);
         Group(left,1,"Результат",output);
@@ -82,12 +79,12 @@ internal sealed class MainForm : Form
         grid.ReadOnly = true;
         grid.VirtualMode = true;
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        foreach(var name in new[]{"Цикл","X","Y","F(x, y)","‖∇f‖∞"})
+        foreach(var name in new[]{"Цикл","X","Y","F(x, y)"})
             grid.Columns.Add(CreateColumn(name,name=="Цикл"?50:100));
         grid.CellValueNeeded += (_,e)=>{
             if(e.RowIndex>=steps.Count) return;
-            var (k,p,v,r) = steps[e.RowIndex];
-            e.Value = e.ColumnIndex switch {0=>k,1=>Fmt(p.X),2=>Fmt(p.Y),3=>Fmt(v),_=>Fmt(r)};
+            var (k,p,v,_) = steps[e.RowIndex];
+            e.Value = e.ColumnIndex switch {0=>k,1=>Fmt(p.X),2=>Fmt(p.Y),_=>Fmt(v)};
         };
         Sample();
     }
@@ -109,7 +106,7 @@ internal sealed class MainForm : Form
 
     void Sample()
     {
-        string[] values = ["2","2","-3","2","-5","0","-4","6","0,000001","500"];
+        string[] values = ["2","2","-3","2","-5","-4","6","0,000001"];
         for(int i=0;i<values.Length;i++) fields[i].Text=values[i];
         Calculate();
     }
@@ -134,12 +131,12 @@ internal sealed class MainForm : Form
         fields[index].SelectAll();
     }
 
-    static string Fmt(decimal value) => value.ToString("G12");
+    static string Fmt(decimal value) => value.ToString("G7");
 
     void Calculate()
     {
         ResetResults();
-        var v = new decimal[10];
+        var v = new decimal[fields.Length];
         for(int i=0;i<v.Length;i++)
         {
             string s = fields[i].Text.Trim().Replace(',','.');
@@ -149,39 +146,34 @@ internal sealed class MainForm : Form
                 Fail(i,$"Поле «{names[i]}» требует число от −10 000 до 10 000. Используйте запятую или точку.");
                 return;
             }
-            if(i<6 && decimal.Round(v[i],5)!=v[i])
+            if(i<5 && decimal.Round(v[i],5)!=v[i])
             {
                 Fail(i,"Для коэффициентов допустимо до пяти знаков после запятой.");
                 return;
             }
         }
-        if(v[8] is < 0.000000000001m or > 1)
+        if(v[7] is < 0.000000000001m or > 1)
         {
-            Fail(8,"Точность должна быть от 0,000000000001 до 1.");
+            Fail(7,"Точность должна быть от 0,000000000001 до 1.");
             return;
         }
-        if(v[9]<1 || decimal.Truncate(v[9])!=v[9])
-        {
-            Fail(9,"Лимит циклов должен быть целым числом от 1 до 10 000.");
-            return;
-        }
-        var q = new Quadratic(v[0],v[1],v[2],v[3],v[4],v[5]);
+        var q = new Quadratic(v[0],v[1],v[2],v[3],v[4]);
         if(!q.IsConvex)
         {
             Fail(0,"Нужна строго выпуклая функция. Требуется a > 0, b > 0 и 4ab > c².");
             return;
         }
-        try { steps=q.Solve(new(v[6],v[7]),v[8],(int)v[9]); }
+        try { steps=q.Solve(new(v[5],v[6]),v[7],10_000); }
         catch(OverflowException)
         {
             Fail(0,"Числа слишком велики при вычислении. Измените коэффициенты или начальную точку.");
             return;
         }
         var (k,p,value,r)=steps[^1];
-        bool ok=r<=v[8];
-        result.Text=$"X = {Fmt(p.X)}      Y = {Fmt(p.Y)}\nf = {Fmt(value)}     Циклов — {k}";
+        bool ok=r<=v[7];
+        result.Text=$"X = {Fmt(p.X)}\nY = {Fmt(p.Y)}\nF(x, y) = {Fmt(value)}\nЦиклов — {k}";
         status.ForeColor=ok?Color.DarkGreen:Color.Firebrick;
-        status.Text=(ok?"Минимум найден.":"Достигнут лимит. Показано последнее приближение.")+$"\n‖∇f‖∞ = {Fmt(r)}";
+        status.Text=ok?"Минимум найден.":"За 10 000 циклов точность не достигнута. Показано последнее приближение.";
         grid.RowCount=steps.Count;
         plot.ShowSteps(steps,q);
     }
@@ -232,4 +224,3 @@ internal sealed class MainForm : Form
         FillWeight = weight, SortMode = DataGridViewColumnSortMode.NotSortable
     };
 }
-
