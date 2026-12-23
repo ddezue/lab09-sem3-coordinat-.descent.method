@@ -1,33 +1,76 @@
 namespace Descent;
 
-internal record struct Point2(decimal X, decimal Y);
-internal record struct Step(int Cycle, Point2 Position, decimal Value, decimal Residual);
-
-internal record Quadratic(decimal A, decimal B, decimal C, decimal D, decimal E)
+internal static class Solver
 {
-    public decimal Determinant => 4*A*B - C*C;
-    public bool IsConvex => A > 0 && Determinant > 0;
-    public Point2 Minimum => new((C*E-2*B*D)/Determinant, (C*D-2*A*E)/Determinant);
+  public const decimal SearchBound = 5000m;
+  public const decimal MinimumTolerance = 0.000000000001m;
+  public const decimal MaximumTolerance = 1m;
+  public const int CycleLimit = 10_000;
 
-    public decimal Value(Point2 p) =>
-        p.X*(A*p.X+C*p.Y+D) + p.Y*(B*p.Y+E);
+  private static decimal Evaluate(decimal coordinateX, decimal coordinateY)
+  {
+    return (coordinateX - 1) * (coordinateX - 1)
+      + (coordinateY - 1) * (coordinateY - 1) - coordinateX * coordinateY;
+  }
 
-    public List<Step> Solve(Point2 start, decimal tolerance, int limit)
+  public static List<Step> Solve(Point2 start, decimal tolerance)
+  {
+    if (tolerance is < MinimumTolerance or > MaximumTolerance)
     {
-        if (!IsConvex || tolerance <= 0 || limit < 1)
-            throw new ArgumentException("Проверьте функцию и параметры спуска.");
-        List<Step> steps = [];
-        var (x,y) = start;
-        for (int k = 0; ; k++)
-        {
-            var p = new Point2(x,y);
-            decimal residual = Math.Max(Math.Abs(2*A*x+C*y+D), Math.Abs(2*B*y+C*x+E));
-            steps.Add(new(k, p, Value(p), residual));
-            if (residual <= tolerance || k == limit) return steps;
-
-            // Минимизируем вдоль X, затем вдоль Y с обновлённым X.
-            x = -(C*y+D)/(2*A);
-            y = -(C*x+E)/(2*B);
-        }
+      throw new ArgumentOutOfRangeException(nameof(tolerance));
     }
+
+    var (coordinateX, coordinateY) = start;
+    var steps = new List<Step> { new Step(0, start, Evaluate(coordinateX, coordinateY), 0) };
+
+    for (int cycle = 1; cycle <= CycleLimit; ++cycle)
+    {
+      coordinateX = GoldenSection(candidate => Evaluate(candidate, coordinateY), tolerance);
+      coordinateY = GoldenSection(candidate => Evaluate(coordinateX, candidate), tolerance);
+
+      var position = new Point2(coordinateX, coordinateY);
+      decimal distance = position.DistanceTo(steps[^1].Position);
+      steps.Add(new Step(cycle, position, Evaluate(coordinateX, coordinateY), distance));
+
+      if (distance <= tolerance)
+      {
+        break;
+      }
+    }
+
+    return steps;
+  }
+
+  private static decimal GoldenSection(Func<decimal, decimal> function, decimal tolerance)
+  {
+    const decimal InverseGoldenRatio = 0.6180339887498948482045868344m;
+    decimal left = -SearchBound;
+    decimal right = SearchBound;
+    decimal leftPoint = right - InverseGoldenRatio * (right - left);
+    decimal rightPoint = left + InverseGoldenRatio * (right - left);
+    decimal leftValue = function(leftPoint);
+    decimal rightValue = function(rightPoint);
+
+    while (right - left > tolerance)
+    {
+      if (leftValue < rightValue)
+      {
+        right = rightPoint;
+        rightPoint = leftPoint;
+        rightValue = leftValue;
+        leftPoint = right - InverseGoldenRatio * (right - left);
+        leftValue = function(leftPoint);
+      }
+      else
+      {
+        left = leftPoint;
+        leftPoint = rightPoint;
+        leftValue = rightValue;
+        rightPoint = left + InverseGoldenRatio * (right - left);
+        rightValue = function(rightPoint);
+      }
+    }
+
+    return (left + right) / 2;
+  }
 }
